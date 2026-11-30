@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlaneaTuPlan Global - Sistema de Lugares y Gestión de Perfiles</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                        },
+                        accent: {
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Leaflet Map Engine CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #0f172a; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }
+        .glass-panel { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(16px); }
+        .hero-gradient { background: linear-gradient(135deg, #059669 0%, #0d9488 40%, #4f46e5 100%); }
+        #global-map { height: 100%; width: 100%; z-index: 10; min-height: 420px; border-radius: 1.5rem; }
+        .leaflet-container { background-color: #0f172a !important; border-radius: 1.5rem; }
+
+        /* Animated Pulsing Radar Marker for GPS Location */
+        .gps-pulse-marker {
+            position: relative;
+            width: 24px;
+            height: 24px;
+            background: #f43f5e;
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            box-shadow: 0 0 15px rgba(244, 63, 94, 0.8);
+        }
+        .gps-pulse-marker::after {
+            content: '';
+            position: absolute;
+            top: -12px;
+            left: -12px;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: rgba(244, 63, 94, 0.4);
+            animation: pulse-ring 1.8s infinite ease-out;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.5); opacity: 1; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+
+        /* Leaflet Dark Theme Overrides */
+        .leaflet-popup-content-wrapper {
+            background: #0f172a !important;
+            color: #f8fafc !important;
+            border: 1px solid #334155 !important;
+            border-radius: 1rem !important;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5) !important;
+            padding: 4px !important;
+        }
+        .leaflet-popup-tip {
+            background: #0f172a !important;
+            border: 1px solid #334155 !important;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col bg-slate-950 text-slate-100 antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- GLOBAL NOTIFICATION BANNER -->
+    <div id="apiKeyBanner" class="bg-slate-900 border-b border-slate-800 px-4 py-2 text-xs">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" id="keyStatusDot"></span>
+                <span class="font-bold text-slate-200 flex items-center gap-1.5">
+                    <i class="fa-solid fa-earth-americas text-brand-400"></i> Todos los Lugares Visibles Globalmente:
+                </span>
+                <span id="keyStatusText" class="text-slate-400 font-medium">Catálogo activo + Conexión directa a Google Maps</span>
+            </div>
+            <button onclick="openAuthModal('signup', 'local')" class="text-[11px] font-bold text-brand-400 hover:text-brand-300 flex items-center gap-1.5 transition-colors">
+                <i class="fa-solid fa-store"></i> ¿Tienes un local? Regístralo aquí
+            </button>
+        </div>
+    </div>
+
+    <!-- HEADER NAVIGATION -->
+    <header class="sticky top-0 z-40 glass-panel border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-3 cursor-pointer" onclick="switchView('explore')">
+                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-500 to-accent-600 flex items-center justify-center text-white shadow-lg shadow-brand-500/20">
+                        <i class="fa-solid fa-globe text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-lg font-black bg-gradient-to-r from-brand-500 via-teal-400 to-accent-500 bg-clip-text text-transparent">PlaneaTuPlan</span>
+                            <span class="bg-brand-500/20 text-brand-400 text-[10px] font-extrabold px-1.5 py-0.5 rounded border border-brand-500/30 uppercase">Global</span>
+                        </div>
+                        <span class="block text-[10px] text-slate-400 font-medium -mt-1">Descubre y organiza actividades en todo el mundo</span>
+                    </div>
+                </div>
+
+                <!-- Navigation Controls -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button onclick="scrollToMap()" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all">
+                        <i class="fa-solid fa-location-dot text-rose-500 animate-pulse"></i>
+                        <span id="nav-location-text">Bogotá, Colombia</span>
+                    </button>
+
+                    <!-- EXCLUSIVE ADMIN PANEL NAVIGATION BUTTON -->
+                    <button onclick="switchView('admin')" id="nav-admin-btn" class="hidden flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition-all text-amber-300 bg-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 shadow-lg shadow-amber-500/10">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>Panel Admin</span>
+                    </button>
+
+                    <!-- Nav Tabs -->
+                    <button onclick="switchView('explore')" id="nav-explore-btn" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all text-brand-400 bg-brand-500/10 border border-brand-500/30">
+                        <i class="fa-solid fa-compass"></i> <span class="hidden sm:inline">Explorar</span>
+                    </button>
+
+                    <!-- Register Venue / Local Button -->
+                    <button onclick="openAuthModal('signup', 'local')" class="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-teal-300 bg-teal-500/10 hover:bg-teal-500/20 border border-teal-500/30 transition-all">
+                        <i class="fa-solid fa-store"></i> <span>Registrar Local</span>
+                    </button>
+                    
+                    <button onclick="switchView('favorites')" id="nav-fav-btn" class="relative flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-all">
+                        <i class="fa-solid fa-heart text-rose-500"></i>
+                        <span class="hidden sm:inline">Guardados</span>
+                        <span id="fav-badge" class="hidden absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-slate-900">0</span>
+                    </button>
+
+                    <div id="user-nav-container">
+                        <!-- Rendered dynamically -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN APP CONTAINER -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- VIEW 1: EXPLORE & MAP SEARCH -->
+        <section id="view-explore" class="space-y-8">
+            <!-- HERO & QUICK TELEPORT CITIES -->
+            <div class="hero-gradient rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden">
+                <div class="absolute -right-10 -bottom-10 opacity-10 text-white pointer-events-none">
+                    <i class="fa-solid fa-map-location-dot text-[280px]"></i>
+                </div>
+                <div class="max-w-3xl relative z-10 space-y-3">
+                    <div class="inline-flex items-center gap-2 bg-black/30 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider text-teal-300 border border-white/10">
+                        <i class="fa-solid fa-earth-americas"></i> Cobertura Global Interactiva
+                    </div>
+                    <h1 class="text-3xl sm:text-4xl lg:text-5xl font-black leading-tight">
+                        Explora todos los rincones del mundo a tu presupuesto.
+                    </h1>
+                    <p class="text-teal-100 text-xs sm:text-sm font-normal">
+                        Filtra atracciones, actividades al aire libre, gastronomía y vida nocturna. Encuentra planes para realizar a solas, en pareja o en grupo con navegación GPS a Google Maps.
+                    </p>
+
+                    <div class="pt-1 flex flex-wrap items-center gap-2">
+                        <button onclick="openAuthModal('signup', 'local')" class="px-4 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-950/90 backdrop-blur-md text-teal-200 font-bold text-xs border border-white/20 transition-all inline-flex items-center gap-2 shadow-lg">
+                            <i class="fa-solid fa-store text-amber-300"></i>
+                            <span>Registrar mi Local o Negocio</span>
+                        </button>
+                    </div>
+
+                    <!-- QUICK CITY TELEPORT BUTTONS -->
+                    <div class="pt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                        <span class="text-xs font-bold text-white/80 mr-1"><i class="fa-solid fa-plane-departure text-amber-300"></i> Destinos Rápidos:</span>
+                        <button onclick="teleportToCity('Bogotá, Colombia', 4.6097, -74.0817)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Bogotá 🇨🇴</button>
+                        <button onclick="teleportToCity('Medellín, Colombia', 6.2442, -75.5812)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Medellín 🇨🇴</button>
+                        <button onclick="teleportToCity('Cartagena, Colombia', 10.3997, -75.5144)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Cartagena 🇨🇴</button>
+                        <button onclick="teleportToCity('Madrid, España', 40.4168, -3.7038)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Madrid 🇪🇸</button>
+                        <button onclick="teleportToCity('Barcelona, España', 41.3879, 2.1699)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Barcelona 🇪🇸</button>
+                        <button onclick="teleportToCity('Ciudad de México, México', 19.4326, -99.1332)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">CDMX 🇲🇽</button>
+                        <button onclick="teleportToCity('Buenos Aires, Argentina', -34.6037, -58.3816)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Buenos Aires 🇦🇷</button>
+                        <button onclick="teleportToCity('Lima, Perú', -12.0464, -77.0428)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Lima 🇵🇪</button>
+                        <button onclick="teleportToCity('Santiago, Chile', -33.4489, -70.6693)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Santiago 🇨🇱</button>
+                        <button onclick="teleportToCity('Nueva York, EE. UU.', 40.7128, -74.0060)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Nueva York 🇺🇸</button>
+                        <button onclick="teleportToCity('Miami, EE. UU.', 25.7617, -80.1918)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Miami 🇺🇸</button>
+                        <button onclick="teleportToCity('París, Francia', 48.8566, 2.3522)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">París 🇫🇷</button>
+                        <button onclick="teleportToCity('Londres, Reino Unido', 51.5074, -0.1278)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Londres 🇬🇧</button>
+                        <button onclick="teleportToCity('Roma, Italia', 41.9028, 12.4964)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Roma 🇮🇹</button>
+                        <button onclick="teleportToCity('Tokio, Japón', 35.6762, 139.6503)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/30 backdrop-blur-md text-white font-semibold transition-all">Tokio 🇯🇵</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MAP SECTION & GEOLOCATION PANEL -->
+            <div id="map-section" class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-lg font-black text-white flex items-center gap-2">
+                            <i class="fa-solid fa-map-marked-alt text-brand-500"></i> Ubicación Activa y Mapa Interactivo
+                        </h3>
+                        <p class="text-xs text-slate-400">Busca una ubicación en el mundo o haz clic directo en el mapa para situar tu punto de partida.</p>
+                    </div>
+
+                    <!-- Search Input & GPS -->
+                    <div class="flex items-center gap-2 w-full lg:w-auto">
+                        <div class="relative flex-1 lg:w-96">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
+                            <input type="text" id="city-search-input" placeholder="Buscar cualquier lugar (ej. París, Cali, Tokio...)" onkeydown="if(event.key==='Enter') searchLocation()" class="w-full bg-slate-800 border border-slate-700 text-white text-xs font-semibold rounded-2xl pl-10 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500 placeholder-slate-500">
+                        </div>
+
+                        <button onclick="searchLocation()" class="px-4 py-2.5 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-2xl text-xs transition-all flex items-center gap-2 shrink-0 shadow-lg shadow-brand-600/20">
+                            <span>Buscar</span>
+                        </button>
+
+                        <button onclick="useCurrentGPS()" id="gps-btn" title="Detectar mi ubicación real por GPS" class="px-3.5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white border border-rose-500 font-bold rounded-2xl text-xs transition-all flex items-center gap-2 shrink-0 shadow-lg shadow-rose-600/20">
+                            <i class="fa-solid fa-crosshairs text-sm animate-pulse"></i>
+                            <span class="hidden sm:inline">Mi GPS</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- MAP CANVAS & SIDEBAR OPTIONS -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div class="lg:col-span-2 h-80 sm:h-96 rounded-2xl overflow-hidden border border-slate-800 relative shadow-inner bg-slate-950">
+                        <div id="global-map"></div>
+                        <div class="absolute bottom-3 left-3 right-3 z-20 glass-panel px-3.5 py-2 rounded-xl border border-slate-700/80 text-xs flex items-center justify-between text-slate-300 pointer-events-none">
+                            <span class="font-medium flex items-center gap-1.5 truncate">
+                                <i class="fa-solid fa-street-view text-rose-500 shrink-0"></i>
+                                <span id="map-address-display" class="font-bold text-white truncate">Cargando mapa...</span>
+                            </span>
+                            <span class="text-[10px] bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-700 shrink-0 text-slate-400">Haz clic para mover tu pin</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800/80 flex flex-col justify-between space-y-4">
+                        <div class="space-y-4">
+                            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block">Modo de Visualización</span>
+                            
+                            <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 space-y-2">
+                                <label class="flex items-center justify-between cursor-pointer">
+                                    <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                                        <i class="fa-solid fa-earth-americas text-brand-400"></i> Mostrar Todo (Modo Global)
+                                    </span>
+                                    <input type="checkbox" id="unlimited-radius-toggle" checked onchange="toggleUnlimitedRadius(this.checked)" class="w-4 h-4 text-brand-600 bg-slate-950 border-slate-700 rounded focus:ring-brand-500">
+                                </label>
+                                <p class="text-[10px] text-slate-400">Si está activo, verás **todos** los lugares del catálogo y satélite sin restringir la distancia.</p>
+                            </div>
+
+                            <div id="radius-slider-box" class="space-y-1 opacity-50 pointer-events-none transition-opacity">
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-slate-400">Filtrar por Radio:</span>
+                                    <span id="radius-val-display" class="font-bold text-brand-400">Sin límite</span>
+                                </div>
+                                <input type="range" id="radius-range" min="5" max="100" step="5" value="50" oninput="updateRadiusFilter(this.value)" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-brand-500">
+                                <div class="flex justify-between text-[10px] text-slate-500">
+                                    <span>5 km</span>
+                                    <span>50 km</span>
+                                    <span>100 km</span>
+                                </div>
+                            </div>
+
+                            <!-- Currency Converter Select -->
+                            <div class="space-y-1 pt-2 border-t border-slate-800">
+                                <label class="text-xs text-slate-400 font-medium block">Moneda de Cálculo:</label>
+                                <select id="currency-select" onchange="setCurrency(this.value)" class="w-full bg-slate-900 border border-slate-700 text-white text-xs font-bold rounded-xl px-3 py-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                                    <option value="USD">USD ($) - Dólar Estadounidense</option>
+                                    <option value="EUR">EUR (€) - Euro (Europa)</option>
+                                    <option value="COP" selected>COP ($) - Peso Colombiano</option>
+                                    <option value="MXN">MXN ($) - Peso Mexicano</option>
+                                    <option value="ARS">ARS ($) - Peso Argentino</option>
+                                    <option value="GBP">GBP (£) - Libra Esterlina</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <button onclick="fetchLiveNearbyPlaces(true)" id="live-fetch-btn" class="w-full py-2.5 px-3 bg-gradient-to-r from-teal-600 to-indigo-600 hover:from-teal-500 hover:to-indigo-500 text-white font-bold rounded-xl text-xs shadow-lg flex items-center justify-center gap-2 transition-all">
+                                <i class="fa-solid fa-satellite-dish"></i>
+                                <span>Cargar Más Lugares en Vivo</span>
+                            </button>
+                            <span class="text-[10px] text-slate-500 block text-center">Consulta restaurantes, parques y sitios históricos del área.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- FILTERS PANEL -->
+            <div class="bg-slate-900 rounded-3xl p-6 border border-slate-800 space-y-6">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+                    <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-sliders text-brand-500"></i> Filtra tu Plan Perfecto
+                    </h2>
+                    <button onclick="resetFilters()" class="text-xs font-semibold text-slate-400 hover:text-brand-400 flex items-center gap-1 transition-colors">
+                        <i class="fa-solid fa-rotate-right"></i> Mostrar todo (Restablecer)
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- 1. COMPAÑÍA -->
+                    <div class="space-y-3">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">1. ¿Con quién vas?</label>
+                        <div class="grid grid-cols-3 gap-2" id="company-options">
+                            <button type="button" onclick="setCompany('all')" data-val="all" class="company-btn active py-2.5 px-2 rounded-2xl border-2 border-brand-500 bg-brand-500/10 text-brand-300 text-xs font-bold flex flex-col items-center gap-1.5 transition-all">
+                                <i class="fa-solid fa-users-viewfinder text-base text-brand-500"></i>
+                                <span>Todos</span>
+                            </button>
+                            <button type="button" onclick="setCompany('solo')" data-val="solo" class="company-btn py-2.5 px-2 rounded-2xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex flex-col items-center gap-1.5 transition-all">
+                                <i class="fa-solid fa-user text-base text-slate-400"></i>
+                                <span>Solo</span>
+                            </button>
+                            <button type="button" onclick="setCompany('pareja')" data-val="pareja" class="company-btn py-2.5 px-2 rounded-2xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex flex-col items-center gap-1.5 transition-all">
+                                <i class="fa-solid fa-heart text-base text-rose-500"></i>
+                                <span>Pareja</span>
+                            </button>
+                            <button type="button" onclick="setCompany('amigos')" data-val="amigos" class="company-btn col-span-3 py-2 px-2 rounded-2xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                                <i class="fa-solid fa-user-group text-amber-500"></i>
+                                <span>Con Amigos (Parche)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2. PRESUPUESTO MAXIMO -->
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">2. Presupuesto Máx.</label>
+                            <span id="budget-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/20 text-brand-400 border border-brand-500/30">Sin Límite (Max)</span>
+                        </div>
+                        <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
+                            <div class="flex justify-between items-baseline">
+                                <span class="text-xs text-slate-400">Hasta:</span>
+                                <span id="budget-display-value" class="text-2xl font-black text-white">$ 1.000.000 COP</span>
+                            </div>
+                            <input type="range" id="budget-range" min="5" max="250" step="5" value="250" oninput="updateBudgetFilter(this.value)" class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-brand-500">
+                            <div class="flex justify-between text-[10px] font-bold text-slate-500">
+                                <span>Económico</span>
+                                <span>Estándar</span>
+                                <span>Cualquier Valor</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. CATEGORÍAS -->
+                    <div class="space-y-3">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">3. Tipo de Actividad</label>
+                        <div class="flex flex-wrap gap-1.5" id="category-pills"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PLANES CATALOG & RESULTS GRID -->
+            <div class="space-y-4 pt-2">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-2xl font-black text-white flex items-center gap-2">
+                            <i class="fa-solid fa-fire text-amber-500"></i> Lugares y Salidas Disponibles
+                            <span id="results-count" class="text-xs font-bold bg-slate-800 text-brand-400 border border-slate-700 px-2.5 py-1 rounded-full">0</span>
+                        </h3>
+                        <p class="text-xs text-slate-400">Ubicaciones verificadas en todo el mundo con rutas a Google Maps</p>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button onclick="renderAllAtOnce()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5">
+                            <i class="fa-solid fa-list-check text-brand-400"></i>
+                            <span>Mostrar Todos</span>
+                        </button>
+                        <select id="sort-select" onchange="renderPlans()" class="text-xs font-bold bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="distance">Más Cercanos Primero</option>
+                            <option value="recommended">Destacados / Recomendados</option>
+                            <option value="price-asc">Precio: Menor a Mayor</option>
+                            <option value="price-desc">Precio: Mayor a Menor</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="plans-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+                <div id="pagination-container" class="text-center pt-6 hidden">
+                    <button onclick="loadMorePlans()" id="load-more-btn" class="px-8 py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold rounded-2xl text-xs shadow-xl transition-all inline-flex items-center gap-2">
+                        <span>Cargar Más Lugares</span> <i class="fa-solid fa-angles-down"></i>
+                    </button>
+                </div>
+
+                <div id="empty-state" class="hidden bg-slate-900 rounded-3xl p-12 text-center border border-slate-800 space-y-4 my-8">
+                    <div class="w-16 h-16 bg-slate-800 text-slate-500 rounded-full flex items-center justify-center mx-auto text-2xl border border-slate-700">
+                        <i class="fa-solid fa-map-pin"></i>
+                    </div>
+                    <h4 class="text-lg font-bold text-white">Sin actividades para estos filtros específicos</h4>
+                    <p class="text-xs text-slate-400 max-w-md mx-auto">Haz clic en "Mostrar todo" o desactiva los filtros para ver todos los lugares disponibles.</p>
+                    <div class="flex justify-center gap-3">
+                        <button onclick="resetFilters()" class="px-5 py-2.5 bg-brand-600 text-white font-bold rounded-2xl shadow-lg hover:bg-brand-500 transition-all text-xs">
+                            Mostrar Todos los Lugares
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: FAVORITES / MIS PLANES -->
+        <section id="view-favorites" class="hidden space-y-6">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+                <div>
+                    <h2 class="text-2xl font-black text-white flex items-center gap-2">
+                        <i class="fa-solid fa-heart text-rose-500"></i> Mis Planes Guardados
+                    </h2>
+                    <p class="text-xs text-slate-400">Colección personal de experiencias guardadas en tu perfil de usuario</p>
+                </div>
+                <button onclick="switchView('explore')" class="text-xs font-bold text-brand-400 hover:text-brand-300 flex items-center gap-1">
+                    <i class="fa-solid fa-arrow-left"></i> Volver al Mapa
+                </button>
+            </div>
+
+            <div id="favs-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+            <div id="favs-empty" class="hidden bg-slate-900 rounded-3xl p-12 text-center border border-slate-800 space-y-4 my-8">
+                <div class="w-16 h-16 bg-slate-800 text-rose-400 rounded-full flex items-center justify-center mx-auto text-2xl border border-slate-700">
+                    <i class="fa-regular fa-bookmark"></i>
+                </div>
+                <h4 class="text-lg font-bold text-white">Aún no has guardado ningún plan</h4>
+                <p class="text-xs text-slate-400 max-w-md mx-auto">Haz clic en el ícono de corazón en cualquier tarjeta para guardarlo en tu perfil personal.</p>
+                <button onclick="switchView('explore')" class="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 text-white font-bold rounded-2xl shadow-lg shadow-brand-600/20 hover:bg-brand-500 transition-all text-xs">
+                    Explorar Actividades
+                </button>
+            </div>
+        </section>
+
+        <!-- VIEW 3: EXCLUSIVE ADMIN DATABASE DASHBOARD -->
+        <section id="view-admin" class="hidden space-y-6">
+            <div class="bg-gradient-to-r from-amber-500/20 via-slate-900 to-slate-900 border border-amber-500/30 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="inline-flex items-center gap-2 text-amber-400 text-xs font-black uppercase tracking-wider">
+                        <i class="fa-solid fa-shield-halved"></i> Panel Exclusivo de Administrador
+                    </div>
+                    <h2 class="text-2xl font-black text-white">Base de Datos de Perfiles y Locales</h2>
+                    <p class="text-xs text-slate-400">Gestión centralizada de perfiles y locales registrados en la plataforma.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="exportUsersJSON()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold rounded-xl text-xs transition-all flex items-center gap-2 shadow-lg">
+                        <i class="fa-solid fa-download"></i> Exportar Base de Datos (JSON)
+                    </button>
+                    <button onclick="switchView('explore')" class="px-4 py-2.5 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs transition-all">
+                        Volver al Mapa
+                    </button>
+                </div>
+            </div>
+
+            <!-- ADMIN STATS CARDS -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Perfiles Registrados</span>
+                    <p id="admin-stat-total" class="text-3xl font-black text-white mt-1">0</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Locales Registrados</span>
+                    <p id="admin-stat-locals" class="text-3xl font-black text-teal-400 mt-1">0</p>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Planes Guardados</span>
+                    <p id="admin-stat-favs" class="text-3xl font-black text-brand-400 mt-1">0</p>
+                </div>
+            </div>
+
+            <!-- USERS TABLE -->
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
+                <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-users text-amber-400"></i> Tabla de Perfiles y Locales Registrados
+                    </h3>
+                    <span class="text-[11px] text-slate-400">Persistencia activa en localStorage (`ptp_users_db`)</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-950 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
+                                <th class="py-3.5 px-5 font-bold">ID / Rol</th>
+                                <th class="py-3.5 px-5 font-bold">Nombre / Local</th>
+                                <th class="py-3.5 px-5 font-bold">Correo Electrónico</th>
+                                <th class="py-3.5 px-5 font-bold">Fecha Registro</th>
+                                <th class="py-3.5 px-5 font-bold text-center">Guardados</th>
+                                <th class="py-3.5 px-5 font-bold text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-users-tbody" class="divide-y divide-slate-800 text-xs">
+                            <!-- Dynamically populated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- PLAN DETAIL MODAL -->
+    <div id="plan-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md opacity-0 pointer-events-none transition-opacity duration-300 p-4">
+        <div class="bg-slate-900 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scrollbar border border-slate-800 shadow-2xl transform scale-95 transition-transform duration-300 relative" id="plan-modal-content"></div>
+    </div>
+
+    <!-- AUTHENTICATION MODAL (LOGIN / SIGNUP / LOCAL) -->
+    <div id="auth-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md opacity-0 pointer-events-none transition-opacity duration-300 p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto custom-scrollbar p-6 sm:p-8 shadow-2xl relative space-y-6">
+            <button onclick="closeAuthModal()" class="absolute top-5 right-5 text-slate-400 hover:text-white w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center border border-slate-700">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <div class="text-center space-y-2">
+                <div class="w-12 h-12 bg-brand-500/20 text-brand-400 border border-brand-500/30 rounded-2xl flex items-center justify-center mx-auto text-2xl font-black">
+                    <i class="fa-solid fa-user-check"></i>
+                </div>
+                <h3 class="text-2xl font-black text-white" id="auth-title">Iniciar Sesión</h3>
+                <p class="text-xs text-slate-400" id="auth-subtitle">Accede a tus planes guardados o registra tu local en el catálogo</p>
+            </div>
+
+            <div class="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+                <button onclick="toggleAuthTab('login')" id="tab-login-btn" class="flex-1 py-2 text-xs font-bold rounded-lg text-white bg-slate-800 shadow-sm transition-all">
+                    Iniciar Sesión
+                </button>
+                <button onclick="toggleAuthTab('signup')" id="tab-signup-btn" class="flex-1 py-2 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition-all">
+                    Crear Cuenta / Local
+                </button>
+            </div>
+
+            <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-4">
+                <!-- ACCOUNT TYPE SELECTOR (ONLY IN SIGNUP) -->
+                <div id="field-account-type" class="hidden space-y-2">
+                    <label class="text-xs font-bold text-slate-300 block">Tipo de Registro</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="setSignupAccountType('usuario')" id="type-usuario-btn" class="py-2.5 px-3 rounded-xl border-2 border-brand-500 bg-brand-500/10 text-brand-300 text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                            <i class="fa-solid fa-user"></i>
+                            <span>Explorador</span>
+                        </button>
+                        <button type="button" onclick="setSignupAccountType('local')" id="type-local-btn" class="py-2.5 px-3 rounded-xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-all">
+                            <i class="fa-solid fa-store text-teal-400"></i>
+                            <span>Tengo un Local</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="field-name" class="hidden space-y-1">
+                    <label class="text-xs font-bold text-slate-300" id="auth-name-label">Nombre Completo</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-3.5 top-3.5 text-slate-500 text-sm"></i>
+                        <input type="text" id="auth-input-name" placeholder="Ej. Camila Torres" class="w-full bg-slate-950 border border-slate-800 text-white pl-10 pr-4 py-2.5 rounded-xl text-xs font-medium focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- LOCAL / VENUE FIELDS -->
+                <div id="local-fields" class="hidden space-y-3 bg-slate-950/70 p-4 rounded-2xl border border-teal-500/30">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-black uppercase tracking-wider text-teal-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-store"></i> Datos de tu Local o Establecimiento
+                        </span>
+                        <button type="button" onclick="fillLocalCoordsFromActiveMap()" class="text-[11px] font-bold text-brand-400 hover:text-brand-300 flex items-center gap-1">
+                            <i class="fa-solid fa-location-crosshairs"></i> Usar ubicación actual
+                        </button>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-slate-300">Nombre del Local</label>
+                        <input type="text" id="local-input-name" placeholder="Ej. Café Mirador del Llano" class="w-full bg-slate-900 border border-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-slate-300">Categoría</label>
+                            <select id="local-input-category" class="w-full bg-slate-900 border border-slate-800 text-white px-3 py-2 rounded-xl text-xs font-bold focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                                <option value="gastronomia">Gastronomía</option>
+                                <option value="cultura">Cultura & Arte</option>
+                                <option value="naturaleza">Naturaleza</option>
+                                <option value="nocturna">Vida Nocturna</option>
+                                <option value="aventura">Deporte & Aventura</option>
+                                <option value="relax">Relax</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-slate-300">Precio Estimado (USD)</label>
+                            <input type="number" id="local-input-price" min="0" max="5000" step="1" value="15" class="w-full bg-slate-900 border border-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-slate-300">Ciudad</label>
+                            <input type="text" id="local-input-city" placeholder="Ej. Yopal" class="w-full bg-slate-900 border border-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-slate-300">País</label>
+                            <input type="text" id="local-input-country" placeholder="Ej. Colombia" class="w-full bg-slate-900 border border-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-slate-300">Latitud</label>
+                            <input type="number" id="local-input-lat" step="any" placeholder="5.3378" class="w-full bg-slate-900 border border-slate-800 text-white px-3 py-2 rounded-xl text-xs font-mono focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-slate-300">Longitud</label>
+                            <input type="number" id="local-input-lng" step="any" placeholder="-72.3959" class="w-full bg-slate-900 border border-slate-800 text-white px-3 py-2 rounded-xl text-xs font-mono focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-slate-300 block">Ideal para</label>
+                        <div class="flex flex-wrap gap-3 text-xs text-slate-300">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input type="checkbox" id="local-comp-solo" checked class="rounded bg-slate-900 border-slate-700 text-teal-500 focus:ring-teal-500">
+                                <span>Solo</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input type="checkbox" id="local-comp-pareja" checked class="rounded bg-slate-900 border-slate-700 text-teal-500 focus:ring-teal-500">
+                                <span>Pareja</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                <input type="checkbox" id="local-comp-amigos" checked class="rounded bg-slate-900 border-slate-700 text-teal-500 focus:ring-teal-500">
+                                <span>Amigos</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-slate-300">Descripción del Local</label>
+                        <textarea id="local-input-desc" rows="2" placeholder="Cuéntale a los visitantes qué hace especial tu local..." class="w-full bg-slate-900 border border-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-medium focus:ring-2 focus:ring-teal-500 focus:outline-none"></textarea>
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-xs font-bold text-slate-300">Correo Electrónico</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-3.5 top-3.5 text-slate-500 text-sm"></i>
+                        <input type="email" id="auth-input-email" required placeholder="tu@correo.com" class="w-full bg-slate-950 border border-slate-800 text-white pl-10 pr-4 py-2.5 rounded-xl text-xs font-medium focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-xs font-bold text-slate-300">Contraseña</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-500 text-sm"></i>
+                        <input type="password" id="auth-input-pass" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-800 text-white pl-10 pr-4 py-2.5 rounded-xl text-xs font-medium focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <button type="submit" id="auth-submit-btn" class="w-full py-3 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-600/20 transition-all flex items-center justify-center gap-2">
+                    <span>Ingresar</span> <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATIONS CONTAINER -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- FOOTER -->
+    <footer class="bg-slate-950 border-t border-slate-800/80 py-6 mt-12">
+        <div class="max-w-7xl mx-auto px-4 text-center sm:flex sm:justify-between sm:items-center space-y-3 sm:space-y-0">
+            <div class="flex items-center justify-center sm:justify-start gap-2">
+                <div class="w-6 h-6 rounded-lg bg-brand-600 text-white flex items-center justify-center text-xs">
+                    <i class="fa-solid fa-earth-americas"></i>
+                </div>
+                <span class="font-extrabold text-xs text-slate-200">PlaneaTuPlan Global</span>
+                <span class="text-[11px] text-slate-500">&copy; 2026 - Cobertura mundial completa</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- JAVASCRIPT APPLICATION LOGIC -->
+    <script>
+        /* ==========================================================================
+           ADMINISTRATOR CREDENTIALS & SYSTEM CONFIG
+           ========================================================================== */
+        const ADMIN_CREDENTIALS = {
+            email: 'admin@planeatuplan.com',
+            pass: 'Admin2026*',
+            name: 'Administrador Principal'
+        };
+
+        const CURRENCIES = {
+            USD: { symbol: '$', rateFromUSD: 1.0, label: 'USD' },
+            EUR: { symbol: '€', rateFromUSD: 0.92, label: 'EUR' },
+            COP: { symbol: '$', rateFromUSD: 4000.0, label: 'COP' },
+            MXN: { symbol: '$', rateFromUSD: 18.0, label: 'MXN' },
+            ARS: { symbol: '$', rateFromUSD: 1100.0, label: 'ARS' },
+            GBP: { symbol: '£', rateFromUSD: 0.78, label: 'GBP' }
+        };
+
+        const CATEGORIES = [
+            { id: 'all', name: 'Todas', icon: 'fa-cubes' },
+            { id: 'gastronomia', name: 'Gastronomía', icon: 'fa-utensils' },
+            { id: 'cultura', name: 'Cultura & Arte', icon: 'fa-masks-theater' },
+            { id: 'naturaleza', name: 'Naturaleza', icon: 'fa-tree' },
+            { id: 'nocturna', name: 'Vida Nocturna', icon: 'fa-martini-glass-citrus' },
+            { id: 'aventura', name: 'Deporte & Aventura', icon: 'fa-person-hiking' },
+            { id: 'relax', name: 'Relax', icon: 'fa-spa' }
+        ];
+
+        const LOCAL_CATEGORY_IMAGES = {
+            gastronomia: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80',
+            cultura: 'https://images.unsplash.com/photo-1544967082-d9d25d867d66?auto=format&fit=crop&w=800&q=80',
+            naturaleza: 'https://images.unsplash.com/photo-1526401485004-46910ecc8e51?auto=format&fit=crop&w=800&q=80',
+            nocturna: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=800&q=80',
+            aventura: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=800&q=80',
+            relax: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=800&q=80'
+        };
+
+        /* ==========================================================================
+           REAL WORLDWIDE VENUES CATALOG
+           ========================================================================== */
+        const STATIC_REAL_PLANS = [
+            { id: 'bog-1', title: 'Mirador y Santuario de Monserrate', city: 'Bogotá', country: 'Colombia', lat: 4.6058, lng: -74.0554, category: 'naturaleza', company: ['solo', 'pareja', 'amigos'], priceUSD: 10, image: 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&w=800&q=80', description: 'Ascenso en teleférico o funicular para disfrutar de la vista panorámica más famosa de Bogotá.', itinerary: [{ item: 'Pasaje Teleférico ida y vuelta', priceUSD: 7 }, { item: 'Canelazo tradicional', priceUSD: 3 }] },
+            { id: 'bog-2', title: 'Museo del Oro & Recorrido La Candelaria', city: 'Bogotá', country: 'Colombia', lat: 4.6017, lng: -74.0719, category: 'cultura', company: ['solo', 'pareja', 'amigos'], priceUSD: 8, image: 'https://images.unsplash.com/photo-1582555172866-f73bb12a2ab3?auto=format&fit=crop&w=800&q=80', description: 'Exposición precolombina de orfebrería única en el mundo combinada con caminata patrimonial.', itinerary: [{ item: 'Entrada al Museo del Oro', priceUSD: 2 }, { item: 'Cata de café de origen', priceUSD: 6 }] },
+            { id: 'bog-3', title: 'Tarde de Picnic en Parque Simón Bolívar', city: 'Bogotá', country: 'Colombia', lat: 4.6582, lng: -74.0938, category: 'naturaleza', company: ['solo', 'pareja', 'amigos'], priceUSD: 9, image: 'https://images.unsplash.com/photo-1526401485004-46910ecc8e51?auto=format&fit=crop&w=800&q=80', description: 'El pulmón verde más grande de la ciudad. Ideal para picnic, lanchas y caminatas junto al lago.', itinerary: [{ item: 'Canasta de panadería y frutas', priceUSD: 6 }, { item: 'Alquiler de lancha', priceUSD: 3 }] },
+            { id: 'bog-4', title: 'Mercado de Pulgas & Tapas en Usaquén', city: 'Bogotá', country: 'Colombia', lat: 4.6931, lng: -74.0305, category: 'gastronomia', company: ['pareja', 'amigos'], priceUSD: 18, image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80', description: 'Paseo dominical por artesanías tradicionales, música en vivo y gastronomía gourmet.', itinerary: [{ item: 'Plato fuerte en bistró colonial', priceUSD: 13 }, { item: 'Postre o café', priceUSD: 5 }] },
+            { id: 'bog-5', title: 'Noche de Coctelería & Gastrobar en Zona T', city: 'Bogotá', country: 'Colombia', lat: 4.6669, lng: -74.0535, category: 'nocturna', company: ['amigos', 'pareja'], priceUSD: 25, image: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=800&q=80', description: 'Ambiente festivo en la zona peatonal más animada de la ciudad con bares de autor.', itinerary: [{ item: 'Coctel de autor', priceUSD: 15 }, { item: 'Entrada o picada urbana', priceUSD: 10 }] },
+            { id: 'med-1', title: 'Graffitour & Metrocable en Comuna 13', city: 'Medellín', country: 'Colombia', lat: 6.2518, lng: -75.6156, category: 'cultura', company: ['solo', 'pareja', 'amigos'], priceUSD: 12, image: 'https://images.unsplash.com/photo-1599839575945-a9e5af0c3fa5?auto=format&fit=crop&w=800&q=80', description: 'Caminata guiada por los murales, escaleras eléctricas y shows de hip-hop al aire libre.', itinerary: [{ item: 'Pasaje Metro + Metrocable', priceUSD: 2 }, { item: 'Crema de mango artesanal', priceUSD: 4 }, { item: 'Aporte a artistas locales', priceUSD: 6 }] },
+            { id: 'ctg-1', title: 'Caminata Histórica & Coctel en la Ciudad Amurallada', city: 'Cartagena', country: 'Colombia', lat: 10.4236, lng: -75.5512, category: 'cultura', company: ['pareja', 'amigos', 'solo'], priceUSD: 20, image: 'https://images.unsplash.com/photo-1583531172005-814191b8b6c0?auto=format&fit=crop&w=800&q=80', description: 'Atardecer caribeño sobre las baluartes coloniales y las calles coloridas del centro histórico.', itinerary: [{ item: 'Coctel en Baluarte San Francisco', priceUSD: 12 }, { item: 'Arepa de huevo gourmet', priceUSD: 8 }] },
+            { id: 'mad-1', title: 'Paseo en Barca y Jardines en Parque del Retiro', city: 'Madrid', country: 'España', lat: 40.4153, lng: -3.6845, category: 'naturaleza', company: ['solo', 'pareja', 'amigos'], priceUSD: 12, image: 'https://images.unsplash.com/photo-1539037116277-4db20889f2d4?auto=format&fit=crop&w=800&q=80', description: 'Patrimonio de la Humanidad. Incluye el Palacio de Cristal, rosales y el Gran Estanque.', itinerary: [{ item: 'Alquiler de barca de remo', priceUSD: 7 }, { item: 'Café y helado en terraza', priceUSD: 5 }] },
+            { id: 'mad-2', title: 'Obras Maestras en el Museo Nacional del Prado', city: 'Madrid', country: 'España', lat: 40.4138, lng: -3.6921, category: 'cultura', company: ['solo', 'pareja'], priceUSD: 17, image: 'https://images.unsplash.com/photo-1544967082-d9d25d867d66?auto=format&fit=crop&w=800&q=80', description: 'Una de las pinacotecas más importantes del mundo con obras de Velázquez, Goya y El Bosco.', itinerary: [{ item: 'Entrada General al Museo', priceUSD: 16 }, { item: 'Audioguía descargable', priceUSD: 1 }] },
+            { id: 'bcn-1', title: 'Basílica de la Sagrada Familia & Paseo de Gràcia', city: 'Barcelona', country: 'España', lat: 41.4036, lng: 2.1744, category: 'cultura', company: ['solo', 'pareja', 'amigos'], priceUSD: 28, image: 'https://images.unsplash.com/photo-1583422409516-2895a771def6?auto=format&fit=crop&w=800&q=80', description: 'Obra maestra de Antoni Gaudí con torres panorámicas y vidrieras deslumbrantes.', itinerary: [{ item: 'Entrada a la Basílica', priceUSD: 24 }, { item: 'Horchata artesanal', priceUSD: 4 }] },
+            { id: 'cdmx-1', title: 'Paseo en Trajinera Tradicional por Xochimilco', city: 'Ciudad de México', country: 'México', lat: 19.2573, lng: -99.1030, category: 'naturaleza', company: ['amigos', 'pareja'], priceUSD: 20, image: 'https://images.unsplash.com/photo-1512813195386-6cf811ad3542?auto=format&fit=crop&w=800&q=80', description: 'Canales prehispánicos con trajineras de colores, mariachis y antojitos mexicanos.', itinerary: [{ item: 'Renta de Trajinera por hora', priceUSD: 12 }, { item: 'Cerveza Michelada + Tacos', priceUSD: 8 }] },
+            { id: 'cdmx-2', title: 'Museo Frida Kahlo (Casa Azul) en Coyoacán', city: 'Ciudad de México', country: 'México', lat: 19.3552, lng: -99.1625, category: 'cultura', company: ['solo', 'pareja'], priceUSD: 16, image: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=800&q=80', description: 'La casona histórica donde vivió Frida Kahlo repleta de sus objetos personales y pinturas.', itinerary: [{ item: 'Entrada General al Museo', priceUSD: 13 }, { item: 'Café de olla con churro', priceUSD: 3 }] },
+            { id: 'bue-1', title: 'Feria de Antigüedades & Tango en San Telmo', city: 'Buenos Aires', country: 'Argentina', lat: -34.6212, lng: -58.3731, category: 'cultura', company: ['solo', 'pareja'], priceUSD: 12, image: 'https://images.unsplash.com/photo-1589909202802-8f4aadce1849?auto=format&fit=crop&w=800&q=80', description: 'Callejones empedrados, shows de tango callejero y el histórico Mercado de San Telmo.', itinerary: [{ item: 'Empanadas criollas + Copa de Malbec', priceUSD: 8 }, { item: 'Café con alfajor', priceUSD: 4 }] },
+            { id: 'lim-1', title: 'Atardecer en el Malecón de Miraflores', city: 'Lima', country: 'Perú', lat: -12.1325, lng: -77.0353, category: 'relax', company: ['solo', 'pareja', 'amigos'], priceUSD: 10, image: 'https://images.unsplash.com/photo-1531968455001-5c5272a41129?auto=format&fit=crop&w=800&q=80', description: 'Vistas del Océano Pacífico, jardines de flores y cata de cebiche local.', itinerary: [{ item: 'Cebiche de pesca del día', priceUSD: 7 }, { item: 'Pisco Sour', priceUSD: 3 }] },
+            { id: 'stg-1', title: 'Teleférico y Panorámica en Cerro San Cristóbal', city: 'Santiago', country: 'Chile', lat: -33.4253, lng: -70.6331, category: 'naturaleza', company: ['solo', 'pareja', 'amigos'], priceUSD: 11, image: 'https://images.unsplash.com/photo-1510097467424-192d713be8b2?auto=format&fit=crop&w=800&q=80', description: 'El parque urbano más grande de Santiago con vistas a la Cordillera de los Andes.', itinerary: [{ item: 'Pasaje Teleférico ida y vuelta', priceUSD: 7 }, { item: 'Mote con huesillo tradicional', priceUSD: 4 }] },
+            { id: 'nyc-1', title: 'Paseo en Bicicleta y Picnic por Central Park', city: 'Nueva York', country: 'Estados Unidos', lat: 40.7812, lng: -73.9665, category: 'naturaleza', company: ['solo', 'pareja', 'amigos'], priceUSD: 24, image: 'https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=800&q=80', description: 'Recorrido por el parque urbano más famoso del mundo, pasando por Strawberry Fields.', itinerary: [{ item: 'Alquiler de bicicleta 2h', priceUSD: 15 }, { item: 'Bagel con queso crema y café', priceUSD: 9 }] },
+            { id: 'mia-1', title: 'Murales & Galerías en Wynwood Walls', city: 'Miami', country: 'Estados Unidos', lat: 25.8010, lng: -80.1994, category: 'cultura', company: ['amigos', 'pareja', 'solo'], priceUSD: 18, image: 'https://images.unsplash.com/photo-1506966953602-c20cc11f75e3?auto=format&fit=crop&w=800&q=80', description: 'Distrito de arte urbano con impresionantes grafitis de artistas de renombre mundial.', itinerary: [{ item: 'Entrada a Wynwood Walls', priceUSD: 12 }, { item: 'Smoothie o café tropical', priceUSD: 6 }] },
+            { id: 'par-1', title: 'Picnic en los Jardines del Champ de Mars & Torre Eiffel', city: 'París', country: 'Francia', lat: 48.8556, lng: 2.2986, category: 'naturaleza', company: ['solo', 'pareja', 'amigos'], priceUSD: 18, image: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=800&q=80', description: 'Picnic francés con baguette, quesos y vista frontal a la Torre Eiffel.', itinerary: [{ item: 'Baguette + Queso + Vino', priceUSD: 12 }, { item: 'Macarons gourmet', priceUSD: 6 }] },
+            { id: 'lon-1', title: 'Camden Market & Paseo por el Regent’s Canal', city: 'Londres', country: 'Reino Unido', lat: 51.5416, lng: -0.1460, category: 'gastronomia', company: ['solo', 'amigos', 'pareja'], priceUSD: 22, image: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=800&q=80', description: 'Mercado bohemio con comida internacional de calle y tiendas vintage.', itinerary: [{ item: 'Comida de calle callejera', priceUSD: 14 }, { item: 'Pinta de cerveza artesanal', priceUSD: 8 }] },
+            { id: 'rom-1', title: 'Coliseo Romano & Gelato en Trastevere', city: 'Roma', country: 'Italia', lat: 41.8902, lng: 12.4922, category: 'cultura', company: ['solo', 'pareja', 'amigos'], priceUSD: 26, image: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=800&q=80', description: 'Visita al icónico anfiteatro de la antigüedad seguido de caminata nocturna.', itinerary: [{ item: 'Entrada al Coliseo + Foro', priceUSD: 20 }, { item: 'Gelato artesanal italiano', priceUSD: 6 }] },
+            { id: 'tyo-1', title: 'Templo Senso-ji & Callejón Gastronómico Asakusa', city: 'Tokio', country: 'Japón', lat: 35.7148, lng: 139.7967, category: 'cultura', company: ['solo', 'pareja', 'amigos'], priceUSD: 15, image: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=800&q=80', description: 'El templo budista más antiguo de Tokio rodeado de tiendas tradicionales.', itinerary: [{ item: 'Ramen artesanal', priceUSD: 10 }, { item: 'Dulce tradicional Matcha', priceUSD: 5 }] }
+        ];
+
+        /* ==========================================================================
+           USER DATABASE, REGISTERED LOCALS & GLOBAL STATE MANAGEMENT
+           ========================================================================== */
+        function initUsersDatabase() {
+            let db = JSON.parse(localStorage.getItem('ptp_users_db')) || [];
+            
+            // Ensure Master Admin profile exists in the database
+            const adminExists = db.some(u => u.email.toLowerCase() === ADMIN_CREDENTIALS.email.toLowerCase());
+            if (!adminExists) {
+                db.unshift({
+                    id: 'ADMIN-001',
+                    name: ADMIN_CREDENTIALS.name,
+                    email: ADMIN_CREDENTIALS.email,
+                    pass: ADMIN_CREDENTIALS.pass,
+                    role: 'admin',
+                    createdAt: new Date().toLocaleDateString('es-CO'),
+                    favorites: ['bog-1', 'par-1', 'tyo-1']
+                });
+                localStorage.setItem('ptp_users_db', JSON.stringify(db));
+            }
+            return db;
+        }
+
+        function initRegisteredLocals() {
+            return JSON.parse(localStorage.getItem('ptp_registered_locals')) || [];
+        }
+
+        let state = {
+            usersDB: initUsersDatabase(),
+            registeredLocals: initRegisteredLocals(),
+            user: JSON.parse(localStorage.getItem('ptp_user')) || null,
+            favorites: JSON.parse(localStorage.getItem('ptp_favs')) || [],
+            userLat: 4.6097,
+            userLng: -74.0817,
+            userLocationName: 'Bogotá, Colombia',
+            selectedCurrency: 'COP',
+            unlimitedRadius: true,
+            radiusKm: 50,
+            companyFilter: 'all',
+            budgetUSD: 250,
+            categoryFilter: 'all',
+            activeView: 'explore',
+            fetchedOsmPlans: [],
+            currentPage: 1,
+            pageSize: 100,
+            mapEngine: 'leaflet',
+            authTab: 'login',
+            signupAccountType: 'usuario'
+        };
+
+        // Sync favorites if user is logged in
+        if (state.user) {
+            const dbUser = state.usersDB.find(u => u.email.toLowerCase() === state.user.email.toLowerCase());
+            if (dbUser && dbUser.favorites) {
+                state.favorites = dbUser.favorites;
+            }
+        }
+
+        let leafletMap = null;
+        let leafletMarkersLayer = null;
+
+        /* ==========================================================================
+           INITIALIZATION
+           ========================================================================== */
+        window.addEventListener('DOMContentLoaded', () => {
+            initCategoryPills();
+            renderNavUser();
+            updateBudgetFilterUI();
+            updateFavBadge();
+            initLeafletMap();
+            fetchLiveNearbyPlaces(false);
+            renderPlans();
+        });
+
+        /* ==========================================================================
+           USER AUTHENTICATION, LOCAL REGISTRATION & USER DATABASE LOGIC
+           ========================================================================== */
+        function setSignupAccountType(type) {
+            state.signupAccountType = type;
+            const isLocal = type === 'local';
+
+            document.getElementById('type-usuario-btn').className = !isLocal
+                ? 'py-2.5 px-3 rounded-xl border-2 border-brand-500 bg-brand-500/10 text-brand-300 text-xs font-bold flex items-center justify-center gap-2 transition-all'
+                : 'py-2.5 px-3 rounded-xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-all';
+
+            document.getElementById('type-local-btn').className = isLocal
+                ? 'py-2.5 px-3 rounded-xl border-2 border-teal-500 bg-teal-500/15 text-teal-300 text-xs font-bold flex items-center justify-center gap-2 transition-all'
+                : 'py-2.5 px-3 rounded-xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-all';
+
+            document.getElementById('local-fields').classList.toggle('hidden', !isLocal);
+            document.getElementById('auth-name-label').innerText = isLocal ? 'Nombre del Propietario / Encargado' : 'Nombre Completo';
+            document.getElementById('auth-input-name').placeholder = isLocal ? 'Ej. Andrés Gómez' : 'Ej. Camila Torres';
+
+            if (isLocal) {
+                fillLocalCoordsFromActiveMap();
+            }
+        }
+
+        function fillLocalCoordsFromActiveMap() {
+            document.getElementById('local-input-lat').value = Number(state.userLat).toFixed(4);
+            document.getElementById('local-input-lng').value = Number(state.userLng).toFixed(4);
+            const parts = state.userLocationName.split(',');
+            if (!document.getElementById('local-input-city').value && parts[0]) {
+                document.getElementById('local-input-city').value = parts[0].trim();
+            }
+            if (!document.getElementById('local-input-country').value && parts.length > 1) {
+                document.getElementById('local-input-country').value = parts.slice(-1)[0].trim();
+            }
+        }
+
+        function toggleAuthTab(tab) {
+            state.authTab = tab;
+            const isSignup = tab === 'signup';
+            document.getElementById('field-name').classList.toggle('hidden', !isSignup);
+            document.getElementById('field-account-type').classList.toggle('hidden', !isSignup);
+            document.getElementById('local-fields').classList.toggle('hidden', !(isSignup && state.signupAccountType === 'local'));
+            document.getElementById('auth-title').innerText = !isSignup
+                ? 'Iniciar Sesión'
+                : (state.signupAccountType === 'local' ? 'Registrar mi Local' : 'Crear Perfil Nuevo');
+            document.querySelector('#auth-submit-btn span').innerText = !isSignup
+                ? 'Ingresar'
+                : (state.signupAccountType === 'local' ? 'Registrar Perfil y Local' : 'Registrar Perfil');
+            
+            document.getElementById('tab-login-btn').className = !isSignup 
+                ? 'flex-1 py-2 text-xs font-bold rounded-lg text-white bg-slate-800 shadow-sm transition-all'
+                : 'flex-1 py-2 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition-all';
+            
+            document.getElementById('tab-signup-btn').className = isSignup 
+                ? 'flex-1 py-2 text-xs font-bold rounded-lg text-white bg-slate-800 shadow-sm transition-all'
+                : 'flex-1 py-2 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition-all';
+        }
+
+        function handleAuthSubmit(e) {
+            e.preventDefault();
+            const email = document.getElementById('auth-input-email').value.trim().toLowerCase();
+            const pass = document.getElementById('auth-input-pass').value;
+            const name = document.getElementById('auth-input-name').value.trim();
+
+            state.usersDB = initUsersDatabase();
+
+            if (state.authTab === 'signup') {
+                if (!name) {
+                    showToast('Por favor ingresa tu nombre completo', 'error');
+                    return;
+                }
+                if (email === ADMIN_CREDENTIALS.email.toLowerCase()) {
+                    showToast('Este correo está reservado exclusivamente para el Administrador', 'error');
+                    return;
+                }
+                const exists = state.usersDB.some(u => u.email.toLowerCase() === email);
+                if (exists) {
+                    showToast('Este correo ya está registrado en la base de datos', 'error');
+                    return;
+                }
+
+                let createdLocal = null;
+                if (state.signupAccountType === 'local') {
+                    const localName = document.getElementById('local-input-name').value.trim();
+                    const localCategory = document.getElementById('local-input-category').value;
+                    const localPrice = parseFloat(document.getElementById('local-input-price').value);
+                    const localCity = document.getElementById('local-input-city').value.trim() || state.userLocationName.split(',')[0].trim();
+                    const localCountry = document.getElementById('local-input-country').value.trim() || 'Global';
+                    const localLat = parseFloat(document.getElementById('local-input-lat').value);
+                    const localLng = parseFloat(document.getElementById('local-input-lng').value);
+                    const localDesc = document.getElementById('local-input-desc').value.trim();
+
+                    const companyList = [];
+                    if (document.getElementById('local-comp-solo').checked) companyList.push('solo');
+                    if (document.getElementById('local-comp-pareja').checked) companyList.push('pareja');
+                    if (document.getElementById('local-comp-amigos').checked) companyList.push('amigos');
+                    if (companyList.length === 0) companyList.push('solo', 'pareja', 'amigos');
+
+                    if (!localName) {
+                        showToast('Ingresa el nombre de tu local', 'error');
+                        return;
+                    }
+                    if (Number.isNaN(localLat) || Number.isNaN(localLng)) {
+                        showToast('Ingresa coordenadas válidas para tu local', 'error');
+                        return;
+                    }
+
+                    const safePrice = Number.isNaN(localPrice) || localPrice < 0 ? 10 : localPrice;
+                    createdLocal = {
+                        id: 'LOC-' + Date.now(),
+                        title: localName,
+                        ownerName: name,
+                        ownerEmail: email,
+                        city: localCity,
+                        country: localCountry,
+                        lat: localLat,
+                        lng: localLng,
+                        category: localCategory,
+                        company: companyList,
+                        priceUSD: safePrice,
+                        image: LOCAL_CATEGORY_IMAGES[localCategory] || LOCAL_CATEGORY_IMAGES.gastronomia,
+                        description: localDesc || `Local registrado por ${name} en ${localCity}.`,
+                        itinerary: [{ item: `Visita / consumo en ${localName}`, priceUSD: safePrice }]
+                    };
+
+                    state.registeredLocals.push(createdLocal);
+                    localStorage.setItem('ptp_registered_locals', JSON.stringify(state.registeredLocals));
+                }
+
+                const newUser = {
+                    id: (createdLocal ? 'LOC-' : 'USR-') + Math.floor(1000 + Math.random() * 9000),
+                    name: createdLocal ? `${createdLocal.title} (${name})` : name,
+                    email: email,
+                    pass: pass,
+                    role: createdLocal ? 'local' : 'usuario',
+                    localId: createdLocal ? createdLocal.id : null,
+                    createdAt: new Date().toLocaleDateString('es-CO'),
+                    favorites: [...state.favorites]
+                };
+
+                state.usersDB.push(newUser);
+                localStorage.setItem('ptp_users_db', JSON.stringify(state.usersDB));
+
+                state.user = { id: newUser.id, name: newUser.name, email: newUser.email, role: newUser.role, localId: newUser.localId };
+                localStorage.setItem('ptp_user', JSON.stringify(state.user));
+
+                renderNavUser();
+                renderPlans();
+                closeAuthModal();
+                if (createdLocal) {
+                    showToast(`¡Local "${createdLocal.title}" registrado y visible en el mapa!`, 'success');
+                } else {
+                    showToast(`¡Perfil creado en la base de datos! Bienvenido/a, ${newUser.name}`, 'success');
+                }
+
+            } else {
+                // LOGIN MODE
+                const foundUser = state.usersDB.find(u => u.email.toLowerCase() === email && u.pass === pass);
+                if (!foundUser) {
+                    showToast('Correo electrónico o contraseña incorrectos', 'error');
+                    return;
+                }
+
+                state.user = { id: foundUser.id, name: foundUser.name, email: foundUser.email, role: foundUser.role, localId: foundUser.localId || null };
+                state.favorites = foundUser.favorites || [];
+                localStorage.setItem('ptp_user', JSON.stringify(state.user));
+                localStorage.setItem('ptp_favs', JSON.stringify(state.favorites));
+
+                renderNavUser();
+                updateFavBadge();
+                renderPlans();
+                closeAuthModal();
+
+                if (foundUser.role === 'admin') {
+                    showToast('Acceso Maestra concedido: Modo Administrador Activo', 'success');
+                    switchView('admin');
+                } else {
+                    showToast(`¡Hola de nuevo, ${foundUser.name}!`, 'success');
+                }
+            }
+            document.getElementById('auth-form').reset();
+            setSignupAccountType('usuario');
+        }
+
+        function logout() {
+            state.user = null;
+            state.favorites = [];
+            localStorage.removeItem('ptp_user');
+            localStorage.removeItem('ptp_favs');
+            renderNavUser();
+            updateFavBadge();
+            if (state.activeView === 'admin') switchView('explore');
+            renderPlans();
+            showToast('Sesión cerrada correctamente', 'info');
+        }
+
+        function renderNavUser() {
+            const container = document.getElementById('user-nav-container');
+            const adminBtn = document.getElementById('nav-admin-btn');
+
+            if (state.user) {
+                const isAdmin = state.user.role === 'admin';
+                const isLocal = state.user.role === 'local';
+                if (adminBtn) adminBtn.classList.toggle('hidden', !isAdmin);
+
+                container.innerHTML = `
+                    <div class="flex items-center gap-2 bg-slate-900 pl-3 pr-1 py-1 rounded-2xl border ${isAdmin ? 'border-amber-500/50' : (isLocal ? 'border-teal-500/50' : 'border-slate-800')}">
+                        <span class="text-xs font-bold ${isAdmin ? 'text-amber-400' : (isLocal ? 'text-teal-300' : 'text-white')} flex items-center gap-1 max-w-[160px] truncate">
+                            ${isAdmin ? '<i class="fa-solid fa-crown text-[10px]"></i>' : (isLocal ? '<i class="fa-solid fa-store text-[10px]"></i>' : '')}
+                            ${state.user.name}
+                        </span>
+                        <button onclick="logout()" title="Cerrar Sesión" class="w-7 h-7 rounded-xl bg-slate-800 text-slate-400 hover:text-rose-500 flex items-center justify-center transition-colors text-xs">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                        </button>
+                    </div>
+                `;
+            } else {
+                if (adminBtn) adminBtn.classList.add('hidden');
+                container.innerHTML = `
+                    <button onclick="openAuthModal('login')" class="px-3 py-2 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs transition-all shadow-md flex items-center gap-1.5">
+                        <i class="fa-regular fa-user"></i> <span>Entrar / Registrar</span>
+                    </button>
+                `;
+            }
+        }
+
+        /* ==========================================================================
+           EXCLUSIVE ADMIN DASHBOARD LOGIC
+           ========================================================================== */
+        function renderAdminDashboard() {
+            if (!state.user || state.user.role !== 'admin') {
+                switchView('explore');
+                return;
+            }
+
+            state.usersDB = initUsersDatabase();
+            state.registeredLocals = initRegisteredLocals();
+            const tbody = document.getElementById('admin-users-tbody');
+            
+            let totalFavs = 0;
+            state.usersDB.forEach(u => totalFavs += (u.favorites ? u.favorites.length : 0));
+
+            document.getElementById('admin-stat-total').innerText = state.usersDB.length;
+            document.getElementById('admin-stat-locals').innerText = state.registeredLocals.length;
+            document.getElementById('admin-stat-favs').innerText = totalFavs;
+
+            tbody.innerHTML = state.usersDB.map(u => {
+                const isAdmin = u.role === 'admin';
+                const isLocal = u.role === 'local';
+                const favCount = u.favorites ? u.favorites.length : 0;
+                return `
+                    <tr class="hover:bg-slate-800/40 transition-colors">
+                        <td class="py-3.5 px-5">
+                            <span class="font-mono text-[11px] text-slate-400 block">${u.id}</span>
+                            ${isAdmin 
+                                ? '<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-black uppercase"><i class="fa-solid fa-shield-halved"></i> Admin</span>' 
+                                : (isLocal
+                                    ? '<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/30 text-[10px] font-bold uppercase"><i class="fa-solid fa-store"></i> Local</span>'
+                                    : '<span class="inline-block mt-0.5 px-2 py-0.5 rounded bg-brand-500/10 text-brand-400 border border-brand-500/20 text-[10px] font-bold uppercase">Usuario</span>')
+                            }
+                        </td>
+                        <td class="py-3.5 px-5 font-bold text-white">${u.name}</td>
+                        <td class="py-3.5 px-5 text-slate-300 font-mono">${u.email}</td>
+                        <td class="py-3.5 px-5 text-slate-400">${u.createdAt || 'Hoy'}</td>
+                        <td class="py-3.5 px-5 text-center">
+                            <span class="px-2.5 py-1 rounded-full bg-slate-800 text-brand-400 font-bold text-xs border border-slate-700">${favCount}</span>
+                        </td>
+                        <td class="py-3.5 px-5 text-right">
+                            ${isAdmin 
+                                ? '<span class="text-[11px] text-slate-500 italic">Protegido</span>'
+                                : `<button onclick="deleteUserFromDB('${u.id}', '${u.localId || ''}')" class="px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white border border-rose-500/30 rounded-lg text-[11px] font-bold transition-all">
+                                     <i class="fa-solid fa-trash"></i> Eliminar
+                                   </button>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function deleteUserFromDB(userId, localId = '') {
+            if (!state.user || state.user.role !== 'admin') return;
+            state.usersDB = state.usersDB.filter(u => u.id !== userId);
+            localStorage.setItem('ptp_users_db', JSON.stringify(state.usersDB));
+            if (localId) {
+                state.registeredLocals = state.registeredLocals.filter(l => l.id !== localId);
+                localStorage.setItem('ptp_registered_locals', JSON.stringify(state.registeredLocals));
+                renderPlans();
+            }
+            renderAdminDashboard();
+            showToast('Perfil eliminado de la base de datos', 'info');
+        }
+
+        function exportUsersJSON() {
+            if (!state.user || state.user.role !== 'admin') return;
+            const payload = {
+                users: state.usersDB,
+                registeredLocals: state.registeredLocals
+            };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(payload, null, 2));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", "base_datos_perfiles_planeatuplan.json");
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+            showToast('Base de datos exportada en archivo JSON', 'success');
+        }
+
+        /* ==========================================================================
+           LEAFLET INTERACTIVE MAP ENGINE
+           ========================================================================== */
+        function initLeafletMap() {
+            const mapContainer = document.getElementById('global-map');
+            if (!mapContainer || leafletMap) return;
+
+            mapContainer.innerHTML = '';
+            leafletMap = L.map('global-map', {
+                zoomControl: true,
+                attributionControl: false
+            }).setView([state.userLat, state.userLng], 11);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                maxZoom: 19
+            }).addTo(leafletMap);
+
+            leafletMarkersLayer = L.layerGroup().addTo(leafletMap);
+
+            leafletMap.on('click', (e) => {
+                setCustomLocation(e.latlng.lat, e.latlng.lng);
+            });
+
+            updateMapUserPin();
+        }
+
+        function updateMapUserPin() {
+            document.getElementById('nav-location-text').innerText = state.userLocationName.split(',')[0];
+            document.getElementById('map-address-display').innerText = state.userLocationName;
+
+            if (leafletMap && leafletMarkersLayer) {
+                leafletMarkersLayer.clearLayers();
+                const userIcon = L.divIcon({
+                    className: 'custom-gps-pin',
+                    html: `<div class="gps-pulse-marker" title="Tu Ubicación"></div>`,
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12]
+                });
+                L.marker([state.userLat, state.userLng], { icon: userIcon }).addTo(leafletMarkersLayer);
+                leafletMap.flyTo([state.userLat, state.userLng], 11, { animate: true, duration: 1.2 });
+            }
+        }
+
+        function teleportToCity(name, lat, lng) {
+            setCustomLocation(lat, lng, name);
+            scrollToMap();
+        }
+
+        async function setCustomLocation(lat, lng, nameOverride = null) {
+            state.userLat = lat;
+            state.userLng = lng;
+            state.currentPage = 1;
+
+            if (nameOverride) {
+                state.userLocationName = nameOverride;
+            } else {
+                try {
+                    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+                    const data = await response.json();
+                    const addr = data.address || {};
+                    const city = addr.city || addr.town || addr.village || addr.state || 'Ubicación Global';
+                    const country = addr.country || '';
+                    state.userLocationName = `${city}${country ? ', ' + country : ''}`;
+                } catch (e) {
+                    state.userLocationName = `GPS: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+                }
+            }
+            updateMapUserPin();
+            fetchLiveNearbyPlaces(false);
+            renderPlans();
+            showToast(`Ubicación activa: ${state.userLocationName}`, 'info');
+        }
+
+        function useCurrentGPS() {
+            const btn = document.getElementById('gps-btn');
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-sm"></i>`;
+            if (!("geolocation" in navigator)) {
+                btn.innerHTML = `<i class="fa-solid fa-crosshairs text-sm"></i> Mi GPS`;
+                showToast('Navegador sin soporte GPS', 'error');
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                    await setCustomLocation(pos.coords.latitude, pos.coords.longitude);
+                    btn.innerHTML = `<i class="fa-solid fa-crosshairs text-sm"></i> Mi GPS`;
+                    showToast('¡Posición GPS detectada!', 'success');
+                },
+                () => {
+                    btn.innerHTML = `<i class="fa-solid fa-crosshairs text-sm"></i> Mi GPS`;
+                    showToast('No se pudo obtener la posición GPS. Toca el mapa.', 'error');
+                }
+            );
+        }
+
+        async function searchLocation() {
+            const query = document.getElementById('city-search-input').value.trim();
+            if (!query) return;
+            try {
+                const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`);
+                const results = await response.json();
+                if (results && results.length > 0) {
+                    const match = results[0];
+                    setCustomLocation(parseFloat(match.lat), parseFloat(match.lon), match.display_name.split(',').slice(0, 2).join(','));
+                } else {
+                    showToast('No se encontró la ubicación.', 'error');
+                }
+            } catch (e) {
+                showToast('Error al buscar ciudad.', 'error');
+            }
+        }
+
+        /* ==========================================================================
+           OVERPASS SATELLITE LIVE PLACES FETCHING
+           ========================================================================== */
+        async function fetchLiveNearbyPlaces(showUserNotify = false) {
+            const btn = document.getElementById('live-fetch-btn');
+            const originalHTML = btn ? btn.innerHTML : '';
+            if (btn) { btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Consultando satélite...</span>`; btn.disabled = true; }
+
+            const radiusMeters = 30000;
+            const query = `[out:json][timeout:15];(node["tourism"~"museum|attraction|viewpoint"](around:${radiusMeters},${state.userLat},${state.userLng});node["amenity"~"cafe|restaurant|bar"](around:${radiusMeters},${state.userLat},${state.userLng});node["leisure"~"park|garden"](around:${radiusMeters},${state.userLat},${state.userLng}););out body 30;`;
+            let liveItems = [];
+
+            try {
+                const response = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: query });
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data && data.elements) {
+                        liveItems = data.elements.filter(el => el.tags && el.tags.name).map(el => ({
+                            id: `osm-${el.id}`,
+                            title: el.tags.name,
+                            city: state.userLocationName.split(',')[0],
+                            country: state.userLocationName.split(',').slice(-1)[0] || 'En vivo',
+                            lat: el.lat,
+                            lng: el.lon,
+                            category: el.tags.leisure ? 'naturaleza' : (el.tags.amenity === 'bar' ? 'nocturna' : 'gastronomia'),
+                            company: ['solo', 'pareja', 'amigos'],
+                            priceUSD: 12,
+                            image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80',
+                            description: 'Lugar real verificado en OpenStreetMap.',
+                            itinerary: [{ item: 'Consumo estimado', priceUSD: 12 }]
+                        }));
+                    }
+                }
+            } catch (e) {}
+
+            state.fetchedOsmPlans = liveItems;
+            if (showUserNotify) showToast(`Lugares actualizados en ${state.userLocationName.split(',')[0]}`, 'success');
+            if (btn) { btn.innerHTML = originalHTML; btn.disabled = false; }
+            renderPlans();
+        }
+
+        /* ==========================================================================
+           CALCULATIONS & FILTERS
+           ========================================================================== */
+        function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+            return Math.round((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))) * 10) / 10;
+        }
+
+        function setCurrency(currCode) {
+            state.selectedCurrency = currCode;
+            updateBudgetFilterUI();
+            renderPlans();
+        }
+
+        function formatMoney(amountInUSD) {
+            const curr = CURRENCIES[state.selectedCurrency];
+            return new Intl.NumberFormat('es-CO', { style: 'currency', currency: state.selectedCurrency, maximumFractionDigits: 0 }).format(amountInUSD * curr.rateFromUSD);
+        }
+
+        function toggleUnlimitedRadius(checked) {
+            state.unlimitedRadius = checked;
+            const sliderBox = document.getElementById('radius-slider-box');
+            if (checked) {
+                sliderBox.classList.add('opacity-50', 'pointer-events-none');
+                document.getElementById('radius-val-display').innerText = 'Sin límite (Global)';
+            } else {
+                sliderBox.classList.remove('opacity-50', 'pointer-events-none');
+                document.getElementById('radius-val-display').innerText = `${state.radiusKm} km`;
+            }
+            renderPlans();
+        }
+
+        function updateBudgetFilter(sliderVal) {
+            state.budgetUSD = parseInt(sliderVal, 10);
+            updateBudgetFilterUI();
+            renderPlans();
+        }
+
+        function updateBudgetFilterUI() {
+            const badge = document.getElementById('budget-badge');
+            if (state.budgetUSD >= 250) {
+                badge.innerText = 'Sin Límite (Max)';
+                document.getElementById('budget-display-value').innerText = formatMoney(state.budgetUSD) + '+';
+            } else {
+                badge.innerText = 'Filtrado';
+                document.getElementById('budget-display-value').innerText = formatMoney(state.budgetUSD);
+            }
+        }
+
+        function updateRadiusFilter(val) {
+            state.radiusKm = parseInt(val, 10);
+            if (!state.unlimitedRadius) document.getElementById('radius-val-display').innerText = `${state.radiusKm} km`;
+            renderPlans();
+        }
+
+        function initCategoryPills() {
+            const container = document.getElementById('category-pills');
+            container.innerHTML = CATEGORIES.map(cat => `
+                <button type="button" onclick="setCategory('${cat.id}')" data-cat="${cat.id}"
+                        class="cat-pill py-1.5 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all ${cat.id === 'all' ? 'bg-brand-600 text-white border-brand-500 shadow-sm' : 'bg-slate-950 text-slate-400 border-slate-800 hover:bg-slate-800'}">
+                    <i class="fa-solid ${cat.icon}"></i><span>${cat.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function setCompany(companyType) {
+            state.companyFilter = companyType;
+            document.querySelectorAll('.company-btn').forEach(btn => {
+                const isSelected = btn.dataset.val === companyType;
+                btn.className = isSelected 
+                    ? 'company-btn active py-2.5 px-2 rounded-2xl border-2 border-brand-500 bg-brand-500/10 text-brand-300 text-xs font-bold flex flex-col items-center gap-1.5 transition-all'
+                    : 'company-btn py-2.5 px-2 rounded-2xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex flex-col items-center gap-1.5 transition-all';
+                if (btn.dataset.val === 'amigos') {
+                    btn.className = isSelected
+                        ? 'company-btn active col-span-3 py-2 px-2 rounded-2xl border-2 border-brand-500 bg-brand-500/10 text-brand-300 text-xs font-bold flex items-center justify-center gap-2 transition-all'
+                        : 'company-btn col-span-3 py-2 px-2 rounded-2xl border-2 border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-all';
+                }
+            });
+            renderPlans();
+        }
+
+        function setCategory(catId) {
+            state.categoryFilter = catId;
+            document.querySelectorAll('.cat-pill').forEach(btn => {
+                const isSelected = btn.dataset.cat === catId;
+                btn.className = isSelected 
+                    ? 'cat-pill py-1.5 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all bg-brand-600 text-white border-brand-500 shadow-sm'
+                    : 'cat-pill py-1.5 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all bg-slate-950 text-slate-400 border-slate-800 hover:bg-slate-800';
+            });
+            renderPlans();
+        }
+
+        function resetFilters() {
+            state.companyFilter = 'all'; state.categoryFilter = 'all'; state.budgetUSD = 250; state.unlimitedRadius = true;
+            document.getElementById('budget-range').value = 250;
+            document.getElementById('unlimited-radius-toggle').checked = true;
+            toggleUnlimitedRadius(true); setCompany('all'); setCategory('all'); updateBudgetFilterUI(); renderPlans();
+        }
+
+        function renderAllAtOnce() { state.pageSize = 500; renderPlans(); }
+
+        function getCombinedPlansList() { return [...state.registeredLocals, ...STATIC_REAL_PLANS, ...state.fetchedOsmPlans]; }
+
+        function renderPlans() {
+            const allPossible = getCombinedPlansList();
+            const filtered = allPossible.filter(plan => {
+                const dist = calculateDistanceKm(state.userLat, state.userLng, plan.lat, plan.lng);
+                plan.calculatedDistanceKm = dist;
+                return (state.companyFilter === 'all' || plan.company.includes(state.companyFilter)) &&
+                       (state.categoryFilter === 'all' || plan.category === state.categoryFilter) &&
+                       (state.unlimitedRadius || dist <= state.radiusKm) &&
+                       (state.budgetUSD >= 250 || plan.priceUSD <= state.budgetUSD);
+            });
+
+            const sortVal = document.getElementById('sort-select').value;
+            if (sortVal === 'distance') filtered.sort((a, b) => a.calculatedDistanceKm - b.calculatedDistanceKm);
+            else if (sortVal === 'price-asc') filtered.sort((a, b) => a.priceUSD - b.priceUSD);
+            else if (sortVal === 'price-desc') filtered.sort((a, b) => b.priceUSD - a.priceUSD);
+
+            document.getElementById('results-count').innerText = filtered.length;
+            updateMapMarkers(filtered);
+
+            const grid = document.getElementById('plans-grid');
+            const emptyState = document.getElementById('empty-state');
+            if (filtered.length === 0) {
+                grid.innerHTML = ''; emptyState.classList.remove('hidden'); return;
+            }
+            emptyState.classList.add('hidden');
+            grid.innerHTML = filtered.slice(0, state.currentPage * state.pageSize).map(plan => createPlanCardHTML(plan)).join('');
+        }
+
+        function updateMapMarkers(plansList) {
+            if (leafletMap && leafletMarkersLayer) {
+                updateMapUserPin();
+                plansList.forEach(plan => {
+                    const isLocal = Boolean(plan.ownerEmail);
+                    const pinColor = isLocal ? 'bg-teal-400' : 'bg-brand-500';
+                    const planIcon = L.divIcon({
+                        className: 'custom-plan-pin',
+                        html: `<div class="w-7 h-7 rounded-full ${pinColor} border-2 border-slate-900 shadow-lg flex items-center justify-center text-slate-950 font-black text-[10px]"><i class="fa-solid ${isLocal ? 'fa-store' : 'fa-location-dot'}"></i></div>`,
+                        iconSize: [28, 28], iconAnchor: [14, 28]
+                    });
+                    L.marker([plan.lat, plan.lng], { icon: planIcon }).addTo(leafletMarkersLayer)
+                        .bindPopup(`<div style="color:#0f172a;font-family:sans-serif;"><b>${plan.title}</b><br><span style="color:#16a34a;font-weight:bold;">${formatMoney(plan.priceUSD)}</span></div>`);
+                });
+            }
+        }
+
+        function createPlanCardHTML(plan) {
+            const isFav = state.favorites.includes(plan.id);
+            const isLocal = Boolean(plan.ownerEmail);
+            const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${state.userLat},${state.userLng}&destination=${plan.lat},${plan.lng}&travelmode=transit`;
+            return `
+                <div class="bg-slate-900 rounded-3xl border ${isLocal ? 'border-teal-500/40' : 'border-slate-800'} overflow-hidden shadow-xl flex flex-col group">
+                    <div class="relative h-48 overflow-hidden bg-slate-950">
+                        <img src="${plan.image}" alt="${plan.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                        <div class="absolute inset-0 bg-gradient-to-t from-slate-900 via-transparent to-transparent"></div>
+                        <div class="absolute top-3 left-3 flex items-center gap-1.5">
+                            <span class="bg-slate-950/80 backdrop-blur-md text-white border border-slate-700 text-[10px] font-extrabold px-2.5 py-1 rounded-xl flex items-center gap-1">
+                                <i class="fa-solid fa-route text-brand-400"></i> ${plan.calculatedDistanceKm} km
+                            </span>
+                            ${isLocal ? '<span class="bg-teal-500/20 backdrop-blur-md text-teal-300 border border-teal-500/40 text-[10px] font-extrabold px-2 py-1 rounded-xl flex items-center gap-1"><i class="fa-solid fa-store"></i> Local</span>' : ''}
+                        </div>
+                        <button onclick="toggleFavorite('${plan.id}', event)" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/80 text-slate-300 hover:text-rose-500 border border-slate-700 flex items-center justify-center">
+                            <i class="${isFav ? 'fa-solid text-rose-500' : 'fa-regular'} fa-heart text-sm"></i>
+                        </button>
+                        <div class="absolute bottom-3 left-3 right-3 text-white">
+                            <span class="text-xs font-bold text-slate-200 flex items-center gap-1 truncate">
+                                <i class="fa-solid fa-location-dot text-rose-500"></i> ${plan.city}, ${plan.country}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
+                        <div>
+                            <h4 class="text-base font-extrabold text-white leading-snug">${plan.title}</h4>
+                            <p class="text-xs text-slate-400 line-clamp-2 mt-1">${plan.description}</p>
+                        </div>
+                        <div class="space-y-3 pt-3 border-t border-slate-800">
+                            <a href="${gmapsUrl}" target="_blank" class="w-full py-2 px-3 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold rounded-xl text-xs flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-map-marked-alt text-rose-500"></i> Ver Ruta en Google Maps
+                            </a>
+                            <div class="flex items-center justify-between pt-1">
+                                <div>
+                                    <span class="block text-[10px] font-extrabold text-slate-500 uppercase">Presupuesto</span>
+                                    <span class="text-base font-black text-brand-400">${formatMoney(plan.priceUSD)}</span>
+                                </div>
+                                <button onclick="openPlanModal('${plan.id}')" class="px-3.5 py-2 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs">Detalles</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function openPlanModal(planId) {
+            const plan = getCombinedPlansList().find(p => p.id === planId);
+            if (!plan) return;
+            const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${state.userLat},${state.userLng}&destination=${plan.lat},${plan.lng}&travelmode=transit`;
+            document.getElementById('plan-modal-content').innerHTML = `
+                <div class="relative">
+                    <div class="h-64 relative bg-slate-950">
+                        <img src="${plan.image}" class="w-full h-full object-cover">
+                        <button onclick="closePlanModal()" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-900/80 text-white flex items-center justify-center border border-slate-700"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <h2 class="text-2xl font-black text-white">${plan.title}</h2>
+                        <p class="text-xs text-slate-300">${plan.description}</p>
+                        <a href="${gmapsUrl}" target="_blank" class="w-full py-3 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg">Abrir Ruta en Google Maps</a>
+                    </div>
+                </div>
+            `;
+            document.getElementById('plan-modal').classList.remove('opacity-0', 'pointer-events-none');
+        }
+
+        function closePlanModal() { document.getElementById('plan-modal').classList.add('opacity-0', 'pointer-events-none'); }
+
+        function toggleFavorite(planId, e) {
+            if (e) e.stopPropagation();
+            const index = state.favorites.indexOf(planId);
+            if (index > -1) {
+                state.favorites.splice(index, 1);
+                showToast('Plan eliminado de guardados', 'info');
+            } else {
+                state.favorites.push(planId);
+                showToast('¡Plan guardado en tu perfil!', 'success');
+            }
+            localStorage.setItem('ptp_favs', JSON.stringify(state.favorites));
+
+            // Sync with profile in DB
+            if (state.user) {
+                const userIdx = state.usersDB.findIndex(u => u.email.toLowerCase() === state.user.email.toLowerCase());
+                if (userIdx > -1) {
+                    state.usersDB[userIdx].favorites = [...state.favorites];
+                    localStorage.setItem('ptp_users_db', JSON.stringify(state.usersDB));
+                }
+            }
+
+            updateFavBadge();
+            renderPlans();
+            if (state.activeView === 'favorites') renderFavorites();
+        }
+
+        function updateFavBadge() {
+            const badge = document.getElementById('fav-badge');
+            badge.innerText = state.favorites.length;
+            badge.classList.toggle('hidden', state.favorites.length === 0);
+        }
+
+        function renderFavorites() {
+            const favGrid = document.getElementById('favs-grid');
+            const favEmpty = document.getElementById('favs-empty');
+            const favPlans = getCombinedPlansList().filter(p => state.favorites.includes(p.id));
+            if (favPlans.length === 0) { favGrid.innerHTML = ''; favEmpty.classList.remove('hidden'); return; }
+            favEmpty.classList.add('hidden');
+            favGrid.innerHTML = favPlans.map(p => createPlanCardHTML(p)).join('');
+        }
+
+        function switchView(viewName) {
+            if (viewName === 'admin' && (!state.user || state.user.role !== 'admin')) {
+                showToast('Acceso restringido: Solo para el Administrador', 'error');
+                return;
+            }
+            state.activeView = viewName;
+            document.getElementById('view-explore').classList.toggle('hidden', viewName !== 'explore');
+            document.getElementById('view-favorites').classList.toggle('hidden', viewName !== 'favorites');
+            document.getElementById('view-admin').classList.toggle('hidden', viewName !== 'admin');
+
+            if (viewName === 'explore' && leafletMap) setTimeout(() => leafletMap.invalidateSize(), 200);
+            if (viewName === 'favorites') renderFavorites();
+            if (viewName === 'admin') renderAdminDashboard();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function openAuthModal(mode = 'login', accountType = 'usuario') {
+            setSignupAccountType(accountType);
+            toggleAuthTab(mode);
+            document.getElementById('auth-modal').classList.remove('opacity-0', 'pointer-events-none');
+        }
+
+        function closeAuthModal() { document.getElementById('auth-modal').classList.add('opacity-0', 'pointer-events-none'); }
+
+        function scrollToMap() { document.getElementById('map-section').scrollIntoView({ behavior: 'smooth' }); }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            let iconClass = type === 'success' ? 'fa-circle-check text-brand-400' : (type === 'error' ? 'fa-triangle-exclamation text-rose-400' : 'fa-info-circle text-blue-400');
+            toast.className = 'bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-2xl text-xs font-bold flex items-center gap-3 text-white';
+            toast.innerHTML = `<i class="fa-solid ${iconClass} text-base"></i><span>${msg}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3200);
+        }
+    </script>
+</body>
+</html>
